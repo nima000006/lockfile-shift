@@ -1,0 +1,26 @@
+{
+  "name": "synthetic-parcel-style",
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "dependencies": {
+        "parcel": "2.16.4"
+      }
+    },
+    "node_modules/parcel": {
+      "version": "2.16.4",
+      "dependencies": {
+        "@mischnic/json-sourcemap": "^0.1.1"
+      }
+    },
+    "node_modules/@mischnic/json-sourcemap": {
+      "version": "0.1.1",
+      "dependencies": {
+        "@lezer/lr": "^1.4.0"
+      }
+    },
+    "node_modules/@lezer/lr": {
+      "version": "1.4.14"
+    }
+  }
+}

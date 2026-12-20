@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lockfile Shift</title><style>
+*{box-sizing:border-box}body{background:#10182b;color:#eff4ff;font:16px/1.5 system-ui;margin:0}main{max-width:920px;margin:auto;padding:2rem 1rem}header{border-bottom:1px solid #53617e;margin-bottom:1.6rem}h1{font-size:clamp(2rem,7vw,3rem);margin:.1rem 0}small{color:#8ce5bf;letter-spacing:.13em}section,pre{background:#1b2740;border:1px solid #53617e;border-radius:12px;padding:1rem}label{display:block;margin:.5rem}input{display:block;width:100%;margin:.3rem 0}button{background:#91f0c4;border:0;border-radius:8px;color:#10243a;font:inherit;font-weight:bold;padding:.55rem .85rem;margin:.5rem}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:3px}</style>
+<main><header><small>OFFLINE • NPM LOCKFILES</small><h1>Lockfile Shift</h1><p>Compare two npm package locks and see what changed, where it was installed, and which dependency range requested it.</p></header><section><label>Before lockfile<input id="a" type="file" accept=".json,application/json"></label><label>After lockfile<input id="b" type="file" accept=".json,application/json"></label><button id="compare">Compare files</button><button id="sample">Load Parcel-style sample</button><button id="save" disabled>Download Markdown</button></section><p id="status" role="status">No uploads or network calls.</p><pre id="result">No comparison yet.</pre></main><script>
+                                                                                                                                                                               
+function parse(text       )              {
+ const d=JSON.parse(text);
+ if(![2,3].includes(d?.lockfileVersion)||!d?.packages||Array.isArray(d.packages)||typeof d.packages!=="object"||!Object.hasOwn(d.packages,"")) throw Error("Expected npm package-lock v2/v3 with a root packages entry.");
+ for(const [k,v] of Object.entries(d.packages)){
+  if(!v||typeof v!=="object"||Array.isArray(v)) throw Error("Invalid package entry: "+k);
+  const a=v     ;
+  for(const key of ["version","resolved"]         ) if(a[key]!==undefined&&typeof a[key]!=="string") throw Error("Invalid "+key+" at "+k);
+  for(const deps of [a.dependencies,a.optionalDependencies,a.devDependencies]) if(deps!==undefined&&(!deps||typeof deps!=="object"||Array.isArray(deps)||Object.values(deps).some(x=>typeof x!=="string"))) throw Error("Invalid dependency declarations at "+k);
+ }
+ return new Map(Object.entries(d.packages)                );
+}
+function getEdges(p              ){
+ const edges=new Map                           ();
+ for(const [path,x] of p){
+  if(x.link || (path&&!path.startsWith("node_modules/"))) continue;
+  const deps={...(path?{}:x.devDependencies),...x.dependencies,...x.optionalDependencies};
+  for(const [name,range] of Object.entries(deps)){
+   if(!/^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i.test(name)) continue;
+   let scope=path; 
+   while(true){
+    const target=(scope?scope+"/":"")+"node_modules/"+name;
+    if(p.has(target)){if(!p.get(target)?.link){let incoming=edges.get(target);if(!incoming){incoming=new Map();edges.set(target,incoming);}incoming.set(path||"(root)",range);}break;}
+    if(!scope)break;
+    const i=scope.lastIndexOf("/node_modules/");scope=i<0?"":scope.slice(0,i);
+   }
+  }
+ }
+ return edges;
+}
+const code=(x       )=>JSON.stringify(x).replaceAll("<","\\u003c").replaceAll(">","\\u003e").replaceAll("`","\\u0060").replaceAll("[","\\u005b").replaceAll("]","\\u005d");
+const inline=(x       )=>"`"+code(x)+"`";
+function report(a              ,b              ){
+ const ae=getEdges(a),be=getEdges(b), lines=["# Lockfile Shift","","Package paths are installed locations; requesters below are inferred from lockfile topology, not proof of runtime usage or causation.",""];
+ for(const k of [...new Set([...a.keys(),...b.keys()])].filter(Boolean).sort()){
+  const x=a.get(k),y=b.get(k),old=ae.get(k),next=be.get(k);
+  const delta=[...new Set([...(old?.keys()??[]),...(next?.keys()??[])])].sort();
+  if(x&&y&&x.version===y.version&&x.resolved===y.resolved&&x.link===y.link&&delta.every(d=>old?.get(d)===next?.get(d))) continue;
+  const loc=(p   )=>p?p.version??(p.link?"link":"version not recorded"):"absent";
+  lines.push("## "+inline(k),"","- Version: "+inline(loc(x))+" → "+inline(loc(y)));
+  if(x?.resolved!==y?.resolved&&(x?.resolved||y?.resolved))lines.push("- Resolved source changed (URL redacted).");
+  for(const d of delta)lines.push("- Requested by "+inline(d)+": "+inline(old?.get(d)??"—")+" → "+inline(next?.get(d)??"—"));
+  if(!delta.length)lines.push("- No requester inferred within supported topology.");
+  lines.push("");
+ }
+ if(lines.length===4)lines.push("No supported package changes found.","");
+ return lines.join("\n");
+}
+
+const el=id=>document.getElementById(id);
+let markdown='';
+function compare(a,b){
+ try{markdown=report(parse(a),parse(b));el('result').textContent=markdown;el('status').textContent='Comparison ready.';el('save').disabled=false;}
+ catch(e){clear(e);}
+}
+function clear(e){markdown='';el('save').disabled=true;el('result').textContent='';el('status').textContent=e.message;}
+el('sample').onclick=()=>compare("{\n  \"name\": \"synthetic-parcel-style\",\n  \"lockfileVersion\": 3,\n  \"packages\": {\n    \"\": {\n      \"dependencies\": {\n        \"parcel\": \"2.16.4\"\n      }\n    },\n    \"node_modules/parcel\": {\n      \"version\": \"2.16.4\",\n      \"dependencies\": {\n        \"@mischnic/json-sourcemap\": \"^0.1.1\"\n      }\n    },\n    \"node_modules/@mischnic/json-sourcemap\": {\n      \"version\": \"0.1.1\",\n      \"dependencies\": {\n        \"@lezer/lr\": \"^1.4.0\"\n      }\n    },\n    \"node_modules/@lezer/lr\": {\n      \"version\": \"1.4.13\"\n    }\n  }\n}\n\n","{\n  \"name\": \"synthetic-parcel-style\",\n  \"lockfileVersion\": 3,\n  \"packages\": {\n    \"\": {\n      \"dependencies\": {\n        \"parcel\": \"2.16.4\"\n      }\n    },\n    \"node_modules/parcel\": {\n      \"version\": \"2.16.4\",\n      \"dependencies\": {\n        \"@mischnic/json-sourcemap\": \"^0.1.1\"\n      }\n    },\n    \"node_modules/@mischnic/json-sourcemap\": {\n      \"version\": \"0.1.1\",\n      \"dependencies\": {\n        \"@lezer/lr\": \"^1.4.0\"\n      }\n    },\n    \"node_modules/@lezer/lr\": {\n      \"version\": \"1.4.14\"\n    }\n  }\n}\n\n");
+el('compare').onclick=async()=>{try{const a=el('a').files[0], b=el('b').files[0];if(!a||!b)throw Error('Choose both lockfiles first.');if(Math.max(a.size,b.size)>16000000)throw Error('Lockfile exceeds 16 MB.');compare(await a.text(),await b.text());}catch(e){clear(e);}};
+el('save').onclick=()=>{const url=URL.createObjectURL(new Blob([markdown],{type:'text/markdown'}));const a=document.createElement('a');a.href=url;a.download='lockfile-shift.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
+</script></html>

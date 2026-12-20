@@ -1,0 +1,11 @@
+import {test} from "node:test";
+import {strict as a} from "node:assert";
+import {readFileSync as read} from "node:fs";
+import {parse,report} from "./core.ts";
+const before=read("before.json","utf8"),after=read("after.json","utf8");
+test("Parcel-style change has hoisted direct requester",()=>{const r=report(parse(before),parse(after));a.match(r,/1\.4\.13.*1\.4\.14/);a.match(r,/Requested by.*json-sourcemap.*\^1\.4\.0/);a.doesNotMatch(r,/Requested by.*parcel/);});
+test("same input",()=>a.match(report(parse(before),parse(before)),/No supported package changes/));
+test("invalid inputs",()=>{for(const t of ['{}','{"lockfileVersion":3,"packages":{"":null}}','x'])a.throws(()=>parse(t));});
+test("nearest nested copy, not hoisted copy",()=>{const base={lockfileVersion:2,packages:{"":{}, "node_modules/a":{dependencies:{b:"1"}}, "node_modules/b":{version:"8"},"node_modules/a/node_modules/b":{version:"1"}}}; const updated=structuredClone(base); updated.packages["node_modules/a/node_modules/b"].version="2";const r=report(parse(JSON.stringify(base)),parse(JSON.stringify(updated)));a.match(r,/Requested by.*node_modules\/a/);a.doesNotMatch(r,/## .*"node_modules\/b"/);});
+test("range-only changes appear",()=>{a.match(report(parse(before),parse(before.replace("^1.4.0","~1.4.0"))),/\^1\.4\.0.*~1\.4\.0/);});
+test("resolved credential values stay private",()=>{const r=report(parse(before),parse(after.replace('"1.4.14"','"1.4.14","resolved":"https://SECRET.test"')));a.match(r,/URL redacted/);a.doesNotMatch(r,/SECRET/);});
